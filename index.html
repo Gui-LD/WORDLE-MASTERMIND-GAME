@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bit Secreto</title>
+<style>
+  :root{
+    --fundo:#070d1a; --painel:#0f1a2e; --borda:#27405f; --texto:#e4f1ff; --suave:#8fa8c6;
+    --certa:#19d3e6; --outra:#e0489b; --fora:#283244;
+    --lado:clamp(36px, min(calc((100vw - 80px)/5), calc((100dvh - 390px)/6)), 58px);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace;color:var(--texto);min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:9px;padding:10px 8px;
+    background:linear-gradient(#19d3e60d 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#19d3e60d 1px,transparent 1px) 0 0/28px 28px,var(--fundo)}
+  header,.barra-opcoes{width:100%;max-width:500px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+  header{border-bottom:1px solid var(--borda);padding-bottom:8px}
+  h1{font-size:1.25rem;letter-spacing:.12em;color:var(--certa);text-shadow:0 0 12px #19d3e688}
+  .grupo{display:flex;gap:5px}
+  .btn{background:var(--painel);color:var(--texto);border:1px solid var(--borda);border-radius:4px;padding:6px 10px;cursor:pointer;font:inherit;font-size:.78rem}
+  .btn:hover{border-color:var(--certa)}
+  .btn[aria-pressed="true"]{background:#12405a;border-color:var(--certa)}
+  #aviso{min-height:2.6em;max-width:500px;text-align:center;font-size:.85rem;display:flex;align-items:center;justify-content:center}
+  #grade{display:flex;flex-direction:column;gap:7px}
+  .linha{display:flex;gap:12px;justify-content:center}
+  .casa{position:relative;width:var(--lado);height:var(--lado);display:flex;align-items:center;justify-content:center;font-size:calc(var(--lado)*.48);font-weight:700;background:var(--painel);border:2px solid var(--borda);border-radius:4px}
+  /* "pinos" de microchip nas laterais */
+  .casa::before{content:"";position:absolute;inset:7px -7px;background:repeating-linear-gradient(var(--borda) 0 3px,transparent 3px 9px) left/5px 100% no-repeat,repeating-linear-gradient(var(--borda) 0 3px,transparent 3px 9px) right/5px 100% no-repeat;pointer-events:none}
+  .casa.cheia{border-color:var(--suave)}
+  .casa.cursor{border-color:var(--certa);box-shadow:0 0 10px #19d3e6aa}
+  .casa.virar{animation:virar .42s ease}
+  @keyframes virar{50%{transform:scaleY(.05)}}
+  .linha.tremer{animation:tremer .3s}
+  @keyframes tremer{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .certa{background:var(--certa)!important;border-color:#a6f6ff!important;color:#00262c!important}
+  .outra{background:var(--outra)!important;border-color:#ffa9d4!important;color:#fff!important}
+  .fora{background:var(--fora)!important;border-color:var(--fora)!important;color:#66758c!important}
+  .casa.certa::after,.casa.outra::after{position:absolute;top:1px;right:3px;font-size:.6rem}
+  .casa.certa::after{content:"✓"}
+  .casa.outra::after{content:"↔"}
+  #teclado{width:100%;max-width:500px;margin-top:auto;display:flex;flex-direction:column;gap:6px}
+  .fileira{display:flex;gap:4px;justify-content:center}
+  .tecla{flex:1;min-width:0;height:46px;background:#38507a;color:#fff;border:0;border-bottom:3px solid #1c2b47;border-radius:5px;font:700 1rem ui-monospace,Consolas,monospace;cursor:pointer;touch-action:manipulation}
+  .tecla.larga{flex:1.7;font-size:.72rem}
+  .tecla:active{transform:translateY(2px)}
+  .legenda{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;font-size:.72rem;color:var(--suave)}
+  .legenda b{display:inline-block;width:16px;margin-right:4px;border-radius:3px;text-align:center}
+  dialog{margin:auto;background:var(--painel);color:var(--texto);border:1px solid var(--certa);border-radius:8px;padding:20px;width:min(340px,92vw);text-align:center}
+  dialog::backdrop{background:#000b}
+  .numeros{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0;font-size:.66rem;color:var(--suave)}
+  .numeros strong{display:block;font-size:1.4rem;color:var(--texto)}
+  .dist{display:flex;gap:6px;font-size:.76rem;margin:3px 0}
+  .dist span:last-child{background:#12405a;border-radius:3px;padding:0 6px;text-align:right;min-width:24px}
+  .acoes{display:flex;gap:8px;justify-content:center;margin-top:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>&gt;BIT_SECRETO</h1>
+  <div class="grupo">
+    <button class="btn" id="bMusica" aria-pressed="true">♫ Música</button>
+    <button class="btn" id="bSons" aria-pressed="true">🔊 Sons</button>
+  </div>
+</header>
+<div class="barra-opcoes">
+  <div class="grupo" id="tamanhos" aria-label="Tamanho da palavra">
+    <button class="btn" data-t="3">3</button>
+    <button class="btn" data-t="4">4</button>
+    <button class="btn" data-t="5">5</button>
+    <button class="btn" data-t="0">Misto</button>
+  </div>
+  <div class="grupo">
+    <button class="btn" id="bDica">Dica</button>
+    <button class="btn" id="bPlacar">Placar</button>
+    <button class="btn" id="bNovo">Nova</button>
+  </div>
+</div>
+<div class="legenda">
+  <span><b class="certa">✓</b>lugar certo</span>
+  <span><b class="outra">↔</b>outro lugar</span>
+  <span><b class="fora">·</b>não existe</span>
+</div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<main id="grade" aria-label="Tentativas"></main>
+<div id="teclado" aria-label="Teclado virtual"></div>
+
+<dialog id="janela">
+  <h2 id="titulo"></h2>
+  <p id="texto"></p>
+  <div class="numeros" id="numeros"></div>
+  <div id="distrib"></div>
+  <div class="acoes">
+    <button class="btn" id="bFechar">Fechar</button>
+    <button class="btn" id="bJogar">Próxima palavra</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+/* palavra|dica */
+const BANCO = `
+BIT|Menor unidade de informação
+CPU|O processador do computador
+GPU|Processador de gráficos
+RAM|Memória que se apaga ao desligar
+ROM|Memória somente de leitura
+SSD|Armazenamento sem partes móveis
+USB|Porta universal para periféricos
+LAN|Rede local
+WEB|A teia de páginas da internet
+APP|Programa de celular, abreviado
+API|Ponte de comunicação entre sistemas
+SQL|Linguagem de bancos de dados
+CSS|Dá estilo às páginas
+URL|Endereço de uma página
+DNS|Traduz nomes de sites em números
+VPN|Túnel privado pela internet
+SSH|Acesso remoto seguro por terminal
+GIT|Controle de versões de código
+BUG|Erro em um programa
+LOG|Registro de eventos do sistema
+LED|Luzinha eletrônica econômica
+PDF|Formato de documento portátil
+ZIP|Arquivo compactado
+GPS|Localização por satélite
+NFC|Pagamento por aproximação
+BOT|Programa que age sozinho
+IDE|Ambiente para escrever código
+HUB|Concentrador de conexões
+BYTE|Oito bits
+CHIP|Circuito integrado
+DADO|Informação a ser processada
+REDE|Computadores interligados
+WIFI|Internet sem fio
+HTML|Estrutura das páginas
+JAVA|Linguagem com nome ligado a café
+RUBY|Linguagem com nome de pedra preciosa
+RUST|Linguagem cujo nome é ferrugem em inglês
+JSON|Formato de texto para trocar dados
+HOST|Máquina que hospeda um serviço
+LINK|Leva de uma página a outra
+SITE|Conjunto de páginas na internet
+BLOG|Diário publicado na web
+CHAT|Conversa em tempo real
+SPAM|Mensagem indesejada
+BOOT|Inicialização do computador
+LOOP|Repetição no código
+HASH|Impressão digital de um dado
+BIOS|Primeiro programa ao ligar o PC
+UNIX|Sistema que inspirou o Linux
+HTTP|Protocolo das páginas web
+BETA|Versão ainda em teste
+CABO|Conexão física
+TELA|Onde a imagem aparece
+FONE|Vai no ouvido
+MENU|Lista de opções
+ROBÔ|Máquina programável
+WIKI|Site editado pelos próprios leitores
+DADOS|O que um banco armazena
+NUVEM|Servidores acessados pela internet
+MOUSE|Aponta e clica
+TECLA|Você aperta para digitar
+PIXEL|Menor ponto de uma imagem
+MODEM|Aparelho que traz a internet
+LINUX|Sistema do pinguim
+DEBUG|Caçar erros no código
+CACHE|Guarda cópias para acelerar
+ARRAY|Lista indexada de valores
+QUERY|Consulta a um banco de dados
+TOKEN|Chave temporária de acesso
+FIBRA|Internet por luz
+DISCO|Guarda arquivos
+CHAVE|Usada para criptografar
+SENHA|Segredo para entrar na conta
+LOGIN|Ato de entrar no sistema
+EMAIL|Correio eletrônico
+VÍRUS|Programa malicioso que se espalha
+ÍCONE|Desenho que representa um programa
+PATCH|Correção de software
+PROXY|Servidor intermediário
+SHELL|Interpretador de comandos
+STACK|Pilha, em inglês
+SWIFT|Linguagem criada pela Apple
+REACT|Biblioteca de interfaces em JavaScript
+DRONE|Aeronave sem piloto a bordo
+PASTA|Organiza arquivos
+BOTÃO|Elemento clicável
+FONTE|Alimenta o PC ou dá forma às letras
+PORTA|Entrada numerada de uma conexão
+ADA|Linguagem que homenageia a primeira programadora
+AMD|Fabricante de processadores Ryzen
+ARM|Arquitetura de chips comum em celulares
+AWS|Nuvem da Amazon
+BCC|Cópia oculta no e-mail
+BIN|Sigla de binário, pasta de executáveis
+BPS|Bits por segundo
+BUS|Barramento, em inglês
+CAD|Desenho assistido por computador
+CDN|Rede que entrega conteúdo de perto
+CLI|Interface de linha de comando
+CMD|Prompt de comando do Windows
+CMS|Sistema que gerencia conteúdo de sites
+CRM|Sistema de relacionamento com clientes
+CSV|Planilha em texto separado por vírgulas
+DEV|Apelido de quem programa
+DLL|Biblioteca dinâmica do Windows
+DOC|Extensão de documento de texto
+DOM|Árvore de elementos de uma página
+DOS|Sistema antigo de tela preta
+DPI|Pontos por polegada
+DVD|Disco óptico de filmes
+ENV|Arquivo de variáveis de ambiente
+ERP|Sistema integrado de gestão
+EXE|Extensão de programa do Windows
+FAQ|Perguntas frequentes
+FPS|Quadros por segundo
+FTP|Protocolo de transferência de arquivos
+GBA|Portátil da Nintendo de 2001
+GIF|Imagem animada curta
+GNU|Projeto de software livre de Stallman
+GUI|Interface gráfica
+HDD|Disco rígido
+HUD|Painel de informações na tela de um jogo
+IBM|Gigante azul da computação
+IOS|Sistema do iPhone
+IOT|Internet das coisas
+ISO|Imagem de disco
+ISP|Provedor de internet
+JAR|Pacote de programas Java
+JPG|Formato comum de fotos
+JVM|Máquina virtual do Java
+KEY|Chave, em inglês
+KIT|Conjunto de peças ou ferramentas
+LCD|Tela de cristal líquido
+LTE|Padrão da rede 4G
+MAC|Computador da Apple ou endereço físico da placa de rede
+MAN|Comando de manual no Linux
+MAP|Aplica uma função a cada item da lista
+MBR|Registro de inicialização do disco
+MDN|Documentação da web mantida pela Mozilla
+NAS|Armazenamento ligado à rede
+NAT|Traduz endereços no roteador
+NET|A internet, para os íntimos
+NPM|Gerenciador de pacotes do Node
+ORM|Liga objetos a tabelas do banco
+PHP|Linguagem com um elefante no logo
+PIN|Senha numérica curta
+PIP|Instalador de pacotes do Python
+PIX|Pagamento instantâneo brasileiro
+PNG|Imagem que aceita transparência
+POO|Programação orientada a objetos
+POP|Protocolo que baixa e-mails
+PSU|Fonte de alimentação, na sigla em inglês
+RAW|Foto crua, sem processamento
+RGB|Vermelho, verde e azul
+RPA|Automação de tarefas por robôs de software
+SAP|Empresa alemã de software de gestão
+SDK|Kit de desenvolvimento
+SEO|Otimização para buscadores
+SIM|O chip da operadora no celular
+SLA|Acordo de nível de serviço
+SMS|Mensagem curta de texto
+SOA|Arquitetura orientada a serviços
+SSL|Antecessor do TLS
+SVG|Imagem vetorial da web
+TAB|Tecla de tabulação
+TAG|Etiqueta de marcação
+TCP|Protocolo que garante a entrega
+TLS|Criptografia do cadeado do navegador
+TTL|Tempo de vida de um pacote
+TXT|Extensão de texto puro
+UDP|Protocolo rápido sem confirmação
+UML|Linguagem de diagramas de sistemas
+UPS|Nobreak, em inglês
+URI|Identificador de recurso
+VGA|Antigo conector azul de monitor
+VIM|Editor de texto difícil de fechar
+WAN|Rede de longa distância
+WAP|Internet dos celulares antigos
+XML|Marcação com etiquetas livres
+XSS|Ataque que injeta script na página
+AJAX|Atualiza a página sem recarregar
+ASUS|Fabricante taiwanesa de placas e notebooks
+ATOM|Editor do GitHub já aposentado
+AUTH|Abreviação de autenticação
+BANDA|Capacidade de transmissão da conexão
+BASH|Terminal comum no Linux
+BASE|Fundamento de um banco ou sistema numérico
+BAUD|Taxa de sinais por segundo
+BING|Buscador da Microsoft
+BLOB|Grande objeto binário
+BOLD|Texto em negrito
+BOOL|Tipo verdadeiro ou falso
+BOTS|Programas automáticos, no plural
+CARD|Cartão de interface ou de tarefa
+CASE|Gabinete do computador
+CHAR|Tipo que guarda um caractere
+CODE|Código, em inglês
+CORE|Núcleo do processador
+CRON|Agendador de tarefas do Unix
+CRUD|Criar, ler, atualizar e apagar
+CUBO|Estrutura de análise de dados
+CURL|Faz requisições pelo terminal
+DART|Linguagem usada no Flutter
+DATA|Dados, em inglês
+DECK|Conjunto de slides
+DEMO|Versão de demonstração
+DIFF|Mostra o que mudou entre arquivos
+DISK|Disco, em inglês
+DOCA|Base para conectar o notebook
+DUMP|Cópia bruta da memória ou do banco
+ECHO|Comando que repete o texto
+EDGE|Navegador da Microsoft
+EPUB|Formato de livro digital
+ETAG|Identificador de versão para cache
+EXEC|Comando que executa
+FAKE|Falso, como certas notícias
+FEED|Fluxo de publicações
+FILA|Primeiro a entrar, primeiro a sair
+FILE|Arquivo, em inglês
+FLAG|Sinalizador que liga um recurso
+FLIP|Celular que dobra
+FLUX|Padrão de fluxo de dados em um só sentido
+FORK|Cópia de um repositório
+FOTO|Imagem capturada pela câmera
+FULL|Desenvolvedor que faz tudo é ___ stack
+GAME|Jogo, em inglês
+GATE|Porta lógica, em inglês
+GEEK|Entusiasta de tecnologia
+GIGA|Prefixo de um bilhão
+GREP|Busca texto no terminal
+GRID|Layout em grade
+GRUB|Menu de boot do Linux
+GZIP|Compactador comum na web
+HACK|Truque ou invasão
+HDMI|Cabo de vídeo e áudio
+HEAP|Área de memória dinâmica
+HELP|Pedido de ajuda no menu
+HERO|Imagem grande no topo de um site
+HOME|Página inicial
+HOOK|Gancho que intercepta eventos
+ICMP|Protocolo usado pelo ping
+IDEA|IDE Java da JetBrains
+IMAP|Sincroniza e-mails no servidor
+INFO|Informação, abreviada
+INIT|Inicializa algo
+ITEM|Elemento de uma lista
+JEST|Biblioteca de testes em JavaScript
+JOIN|Une tabelas no SQL
+JOBS|Cofundador da Apple
+JPEG|Padrão de compressão de fotos
+KALI|Linux voltado à segurança
+KBPS|Quilobits por segundo
+KILL|Encerra um processo
+LAMP|Linux, Apache, MySQL e PHP
+LAZY|Carregamento sob demanda é ___ loading
+LEAD|Possível cliente ou líder técnico
+LEAK|Vazamento de memória ou de dados
+LESS|Pré-processador de estilos
+LIKE|Curtida em rede social
+LISP|Linguagem cheia de parênteses
+LIST|Coleção ordenada de itens
+LIVE|Transmissão ao vivo
+LOCK|Trava usada em concorrência
+LOGO|Linguagem educativa com tartaruga
+LOTE|Processamento em ___ é o batch
+MAIL|Correio, em inglês
+MAIN|Função principal
+MAKE|Automatiza a compilação
+MASK|Máscara de sub-rede, em inglês
+MBPS|Velocidade de internet em megabits
+MEGA|Prefixo de um milhão
+MEME|Piada que viraliza
+META|Empresa dona do Facebook
+MIDI|Padrão de música digital
+MIME|Tipo de conteúdo de um arquivo
+MINT|Distribuição Linux verde
+MOCK|Objeto falso usado em testes
+MODO|Escuro ou claro, por exemplo
+MOTO|Marca de celulares da Motorola
+MUDO|Silencia o microfone
+NANO|Editor simples de terminal
+NERD|Aficionado por estudo e tecnologia
+NOTE|Apelido do computador portátil
+NULL|Valor nulo
+NUXT|Framework baseado em Vue
+ODBC|Padrão de conexão com bancos
+OLED|Tela de pixels orgânicos
+OPEN|Aberto, como em código ___ source
+PAGE|Página, em inglês
+PATH|Variável com os caminhos de programas
+PEER|Cada ponta de uma rede P2P
+PERL|Linguagem famosa em expressões regulares
+PING|Testa a resposta de um servidor
+PIPE|Canaliza a saída de um comando para outro
+PLAY|Botão de iniciar
+PLUG|Encaixe, como em ___ and play
+PODS|Menores unidades do Kubernetes
+POLL|Consulta repetida ou enquete
+POST|Publicação ou método de envio HTTP
+PULL|Baixa mudanças do repositório
+PUSH|Envia commits ao servidor
+QUIT|Comando para sair
+RACK|Armário de servidores
+RAID|Combina discos para segurança ou velocidade
+REDO|Refazer
+REPO|Repositório, para os íntimos
+REST|Estilo de arquitetura de APIs
+RISC|Processador de instruções reduzidas
+ROOT|Superusuário
+RUBI|Pedra que batiza uma linguagem, em português
+SAAS|Software como serviço
+SAFE|Seguro, em inglês
+SASS|Pré-processador de CSS
+SATA|Conector de discos
+SAVE|Guardar o progresso
+SCAN|Varredura do antivírus
+SCSI|Antiga interface de discos para servidores
+SEED|Semente de números aleatórios
+SEGA|Empresa do Mega Drive
+SEND|Enviar, em inglês
+SLOT|Encaixe de placas
+SMTP|Protocolo de envio de e-mail
+SNAP|Formato de pacotes do Ubuntu
+SNES|Super Nintendo, na sigla
+SOCK|Ponta de comunicação, abreviada
+SOFT|A parte lógica, abreviada
+SOLO|Modo de um só jogador
+SONY|Fabricante do PlayStation
+SORT|Ordena dados
+SPEC|Especificação
+SPIN|Animação de carregamento que gira
+SUDO|Executa como administrador
+SWAP|Memória de troca no disco
+SYNC|Sincronização
+TASK|Tarefa, em inglês
+TBPS|Terabits por segundo
+TECH|Apelido de tecnologia
+TERA|Prefixo de um trilhão
+TEST|Verificação automatizada
+TEXT|Texto, em inglês
+TIFF|Formato de imagem usado em impressão
+TIPO|Inteiro ou texto, para uma variável
+TREE|Estrutura em árvore
+TRUE|Verdadeiro na lógica
+TYPE|Tipo, em inglês
+UBER|Aplicativo de transporte
+UEFI|Sucessora da BIOS
+UNDO|Desfazer
+USER|Usuário
+UUID|Identificador único universal
+VLAN|Rede local virtual
+VOIP|Telefonia pela internet
+VOID|Função que não retorna nada
+VOLT|Unidade de tensão
+WATT|Unidade de potência
+WAVE|Formato de onda de áudio
+WIPE|Apagar tudo do dispositivo
+WORD|Editor de textos da Microsoft
+WORM|Verme que se replica pela rede
+XBOX|Console da Microsoft
+XEON|Processador Intel para servidores
+YAML|Formato de configuração com indentação
+YARN|Gerenciador de pacotes JavaScript
+ZERO|Um dos dois dígitos binários
+ZOOM|Videoconferência ou aproximação
+ZUNE|Tocador de música antigo da Microsoft
+ÁTOMO|Base física de um chip ou valor atômico
+ADMIN|Quem administra o sistema
+AGILE|Metodologia ágil, em inglês
+ALEXA|Assistente de voz da Amazon
+ALPHA|Primeira versão de teste
+ANEXO|Arquivo enviado junto ao e-mail
+APPLE|Fabricante do iPhone
+ASCII|Tabela clássica de caracteres
+ASYNC|Execução que não bloqueia
+ATARI|Pioneira dos videogames
+ATLAS|Banco MongoDB na nuvem
+AUDIT|Auditoria, em inglês
+ÁUDIO|Som digital
+AVISO|Notificação do sistema
+AZURE|Nuvem da Microsoft
+BAIXA|Resolução ou latência pequena
+BATCH|Processamento em lote
+BLOCO|Unidade de uma blockchain
+BLOCK|Bloco, em inglês
+BOARD|Placa, em inglês
+BORDA|Computação perto da origem dos dados
+BRAVE|Navegador que bloqueia anúncios
+BUILD|Compilação de uma versão
+BYTES|Grupos de oito bits
+BUSCA|Pesquisa
+CABOS|Fios de conexão
+CANON|Fabricante de câmeras e impressoras
+CAMPO|Coluna de um formulário ou registro
+CANAL|Via de comunicação
+CARGA|O que se distribui no balanceamento
+CHIPS|Circuitos integrados
+CHUNK|Pedaço de dados
+CISCO|Gigante de equipamentos de rede
+CLASS|Molde de objetos
+CLICK|Ação do botão do mouse
+CLONE|Cópia de um repositório
+CLOUD|Nuvem, em inglês
+COBOL|Linguagem antiga de bancos
+COBRE|Metal dos fios e trilhas
+CONTA|Cadastro de usuário
+CÓPIA|O que o backup faz
+CRASH|Travamento com queda
+CYBER|Prefixo do mundo digital
+CICLO|Cada batida do processador
+CIFRA|Mensagem codificada
+CLARO|Tema oposto ao escuro
+COLAR|Par do copiar
+DEBIT|Débito, em inglês
+DELAY|Atraso
+DIGIT|Dígito, em inglês
+DRIVE|Unidade de armazenamento
+EMACS|Editor rival do Vim
+EMOJI|Carinha nas mensagens
+ENTER|Tecla que confirma
+EPSON|Fabricante de impressoras
+ERROR|Erro, em inglês
+EVENT|Evento, em inglês
+EXCEL|Planilhas da Microsoft
+FALHA|Defeito
+FETCH|Busca dados sem aplicar
+FIBER|Fibra, em inglês
+FIGMA|Ferramenta de design de interfaces
+FILHO|Processo criado por outro
+FINAL|Palavra que impede herança no Java
+FIXAR|Manter no topo
+FLASH|Memória dos pen drives
+FLASK|Microframework web em Python
+FLOAT|Número de ponto flutuante
+FLUXO|Sequência de dados
+FOLHA|Nó sem filhos numa árvore
+FÓRUM|Espaço de discussão online
+FRAME|Um quadro de vídeo
+FRONT|Parte visível do sistema
+GAMER|Quem joga muito
+GIGAS|Unidades de memória, na gíria
+GMAIL|E-mail do Google
+GRAFO|Nós ligados por arestas
+GRAPH|Grafo, em inglês
+GRUPO|Conjunto de usuários
+GUEST|Máquina ou usuário convidado
+GUIDE|Guia, em inglês
+HACKS|Truques espertos
+HEADS|Pontas dos ramos no Git
+HERTZ|Unidade de frequência
+HOVER|Passar o mouse por cima
+HUMAN|O que o captcha tenta confirmar
+ICANN|Entidade que coordena os domínios
+IMAGE|Imagem, em inglês
+INBOX|Caixa de entrada
+INDEX|Índice
+INPUT|Entrada de dados
+INTEL|Fabricante dos processadores Core
+JOULE|Unidade de energia
+JOGOS|O que roda num console
+JUNIT|Testes unitários em Java
+KAFKA|Plataforma de eventos da Apache
+KERAS|Biblioteca de redes neurais
+LABEL|Rótulo
+LAYER|Camada, em inglês
+LASER|Luz usada em impressoras e leitores
+LINHA|Registro de uma tabela
+LINKS|Atalhos entre páginas
+LISTA|Coleção de itens em ordem
+LOCAL|Que roda na própria máquina
+LOGIC|Lógica, em inglês
+LOOPS|Repetições
+LOTUS|Antiga empresa da planilha 1-2-3
+LUMEN|Unidade de brilho de projetores
+MACRO|Comandos gravados
+MAGIC|Número que identifica um formato
+MAVEN|Gerenciador de projetos Java
+MEDIA|Mídia, em inglês
+MEIOS|Cabo, fibra ou ar, na transmissão
+MERGE|Junta ramos no Git
+METAL|Servidor bare ___
+MICRO|Prefixo de um milionésimo
+MÍDIA|Pen drive ou disco de instalação
+MODEL|Camada de dados no MVC
+MOTOR|Engine, em português
+MOVER|Arrastar de lugar
+MUSIC|Música, em inglês
+MYSQL|Banco de dados do golfinho
+NERDS|Os entusiastas, no plural
+NEXUS|Linha antiga de celulares do Google
+NGINX|Servidor web e proxy reverso
+NINJA|Sistema de compilação veloz
+NOKIA|Fabricante de celulares finlandesa
+NOTAS|Aplicativo de anotações
+NUMPY|Biblioteca numérica do Python
+NODES|Nós de uma rede
+ONION|Endereço da rede Tor
+OPERA|Navegador criado na Noruega
+ORDEM|Sequência de execução
+PAINT|Programa de desenho do Windows
+PANEL|Painel, em inglês
+PAPEL|O que a impressora consome
+PARSE|Interpretar um texto
+PASSO|Etapa de um algoritmo
+PASTE|Colar, em inglês
+PHONE|Telefone, em inglês
+PILHA|Último a entrar, primeiro a sair
+PILOT|Projeto de teste inicial
+PIPES|Canos entre comandos
+PIVOT|Mudança de rumo de startup
+PIXAR|Estúdio de animação digital
+PLANO|Pacote da operadora
+PONTE|Liga duas redes
+PONTO|Separa o domínio
+POWER|Botão de ligar
+PRINT|Captura de tela, na gíria
+PULSO|Sinal elétrico curto
+QUEUE|Fila, em inglês
+QUOTA|Limite de uso
+RADAR|Detecta objetos por ondas
+RÁDIO|Transmissão sem fio
+RAIZ|Topo da árvore de diretórios
+RANGE|Intervalo de valores
+RAZER|Marca de periféricos gamer
+REDIS|Banco em memória usado como cache
+REGEX|Padrão de busca em texto
+REGRA|Filtro de firewall
+RELAY|Retransmissor
+RESET|Reiniciar do zero
+RETRO|Reunião de retrospectiva, abreviada
+ROBÔS|Máquinas programáveis, no plural
+ROBOT|Máquina, em inglês
+ROLAR|Fazer scroll
+ROTAS|Caminhos de uma aplicação
+ROUTE|Rota, em inglês
+SALVA|Grava o arquivo
+SCALA|Linguagem da JVM que mistura paradigmas
+SCOPE|Escopo, em inglês
+SCRUM|Método ágil com sprints
+SERVE|Comando que sobe um servidor local
+SETUP|Instalação ou montagem do computador
+SHARE|Compartilhar
+SHIFT|Tecla das maiúsculas
+SIGLA|API e CPU são exemplos
+SINAL|Barrinhas do celular
+SKYPE|Chamadas pela internet, aposentado em 2025
+SLACK|Chat de trabalho em canais
+SLASH|A barra inclinada
+SLEEP|Suspensão
+SLIDE|Cada tela de uma apresentação
+SLOTS|Encaixes da placa
+SMART|Inteligente, como TV ou relógio
+SOLID|Cinco princípios de orientação a objetos
+SONAR|Ferramenta de qualidade de código
+SPACE|Barra de espaço
+SPOOF|Falsificar identidade na rede
+SPRAY|Ataque que testa uma senha em muitas contas
+STAGE|Área de preparo do Git
+START|Iniciar
+STASH|Guarda mudanças sem commit
+STATE|Estado, em inglês
+STORE|Loja de aplicativos
+STUBS|Substitutos simples em testes
+STYLE|Estilo, em inglês
+SUÍTE|Pacote de programas ou testes
+TABLE|Tabela, em inglês
+TELAS|Monitores
+TEMPO|O que a latência mede
+TESLA|Carros elétricos de Musk
+TESTE|Verifica se o código funciona
+THEME|Tema, em inglês
+THROW|Lança uma exceção
+TIMER|Temporizador
+TOQUE|Comando em telas sensíveis
+TORRE|Antena de celular
+TOUCH|Cria um arquivo vazio no terminal
+TRACE|Rastreio de execução
+TRAVA|Congela o computador
+TROLL|Quem provoca na internet
+TRUNK|Ramo principal
+TUPLA|Sequência imutável de valores
+TUNEL|Caminho da VPN
+TWEET|Antiga postagem do Twitter
+TEMAS|Claro e escuro
+TELCO|Operadora de telecomunicações
+UNIÃO|Junta resultados de consultas
+UNITY|Motor de jogos com C#
+UPPER|Maiúsculas, em inglês
+VALOR|Conteúdo de uma variável
+VALVE|Dona da Steam
+VAULT|Cofre de segredos
+VETOR|Lista de uma dimensão
+VÍDEO|Imagens em movimento
+VIRAL|Que se espalha rápido
+VOLTS|Medidas de tensão
+WAZE|Aplicativo de trânsito
+WATCH|Relógio inteligente
+WHOIS|Consulta o dono de um domínio
+WORMS|Vermes digitais
+XAMPP|Pacote de servidor local
+XCODE|IDE da Apple
+XEROX|Onde nasceu a interface gráfica moderna
+YAHOO|Portal pioneiro de buscas
+YIELD|Devolve um valor e pausa a função
+ZIPAR|Compactar arquivos
+`;
+
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase();
+const PALAVRAS = BANCO.trim().split("\n").map(l => { const [p,dica] = l.split("|"); return {p, dica, n:norm(p)}; });
+const $ = id => document.getElementById(id);
+const guardar = (k,v) => { try{ localStorage.setItem("bitsecreto-"+k, JSON.stringify(v)); }catch(e){} };
+const ler = (k,padrao) => { try{ return JSON.parse(localStorage.getItem("bitsecreto-"+k)) ?? padrao; }catch(e){ return padrao; } };
+
+/* ---------- áudio: tudo sintetizado, sem arquivos ---------- */
+let ctx, saidaMusica, saidaSons, relogio, passo = 0, proxima = 0;
+let musicaLigada = ler("musica",true), sonsLigados = ler("sons",true);
+
+function iniciarAudio(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  if(!ctx){
+    ctx = new AC();
+    saidaMusica = ctx.createGain(); saidaSons = ctx.createGain();
+    saidaMusica.gain.value = .35; saidaSons.gain.value = .6;
+    saidaMusica.connect(ctx.destination); saidaSons.connect(ctx.destination);
+  }
+  if(ctx.state==="suspended") ctx.resume();
+  tocarMusica();
+}
+function nota(freq, inicio, dur, tipo="square", vol=.15, destino=saidaSons){
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = tipo; o.frequency.value = freq;
+  g.gain.setValueAtTime(.0001, inicio);
+  g.gain.exponentialRampToValueAtTime(vol, inicio+.012);
+  g.gain.exponentialRampToValueAtTime(.0001, inicio+dur);
+  o.connect(g); g.connect(destino);
+  o.start(inicio); o.stop(inicio+dur+.02);
+}
+const EFEITOS = {
+  tecla:  [[620,0,.05]],
+  apagar: [[300,0,.07]],
+  erro:   [[140,0,.12,"sawtooth"],[110,.12,.18,"sawtooth"]],
+  certa:  [[880,0,.1],[1320,.07,.14]],
+  outra:  [[587,0,.16,"triangle"]],
+  fora:   [[165,0,.14,"triangle"]],
+  vitoria:[[523,0,.14],[659,.12,.14],[784,.24,.14],[1047,.36,.45]],
+  derrota:[[392,0,.2,"sawtooth"],[311,.2,.2,"sawtooth"],[233,.4,.5,"sawtooth"]]
+};
+function som(nome){
+  if(!sonsLigados || !ctx) return;
+  EFEITOS[nome].forEach(([f,t,d,tipo]) => nota(f, ctx.currentTime+t, d, tipo || "square", tipo==="triangle"?.3:.12));
+}
+/* trilha original: 4 compassos de 8 passos */
+const BAIXO = [110, 87.31, 130.81, 98];
+const ACORDES = [[440,523.25,659.25],[349.23,440,523.25],[523.25,659.25,783.99],[392,493.88,587.33]];
+const DESENHO = [0,null,1,2,null,1,2,null];
+function agendar(){
+  while(proxima < ctx.currentTime + .25){
+    const c = Math.floor(passo/8)%4, i = passo%8;
+    if(i%2===0) nota(BAIXO[c]*(i===6?2:1), proxima, .3, "triangle", .35, saidaMusica);
+    if(DESENHO[i]!==null) nota(ACORDES[c][DESENHO[i]], proxima, .2, "square", .05, saidaMusica);
+    passo++; proxima += .25;
+  }
+}
+function tocarMusica(){
+  if(!ctx || !musicaLigada || relogio || document.hidden) return;
+  proxima = ctx.currentTime + .05;
+  relogio = setInterval(agendar, 80);
+}
+function pararMusica(){ clearInterval(relogio); relogio = null; }
+document.addEventListener("visibilitychange", () => document.hidden ? pararMusica() : tocarMusica());
+
+/* ---------- jogo ---------- */
+// "certa", "outra" ou "fora" por letra, respeitando letras repetidas
+function avaliar(palpite, alvo){
+  const r = Array(alvo.length).fill("fora"), sobra = {};
+  for(let i=0;i<alvo.length;i++){
+    if(palpite[i]===alvo[i]) r[i]="certa";
+    else sobra[alvo[i]] = (sobra[alvo[i]]||0)+1;
+  }
+  for(let i=0;i<alvo.length;i++){
+    if(r[i]!=="certa" && sobra[palpite[i]]>0){ r[i]="outra"; sobra[palpite[i]]--; }
+  }
+  return r;
+}
+
+const PESO = {fora:1, outra:2, certa:3};
+let modo = ler("modo",0), alvo, letras, cursor, tentativa, fim, ocupado, casas, rodada = 0;
+let placar = Object.assign({jogos:0, vitorias:0, seq:0, melhor:0, dist:[0,0,0,0,0,0]}, ler("placar",{}));
+
+const teclas = {};
+["QWERTYUIOP","ASDFGHJKL","⏎ZXCVBNM⌫"].forEach(fileira => {
+  const div = document.createElement("div");
+  div.className = "fileira";
+  for(const k of fileira){
+    const b = document.createElement("button");
+    const nome = k==="⏎" ? "Enter" : k==="⌫" ? "Backspace" : k;
+    b.textContent = k==="⏎" ? "ENVIAR" : k;
+    b.setAttribute("aria-label", k==="⌫" ? "apagar" : b.textContent);
+    b.className = "tecla" + (nome.length>1 ? " larga" : "");
+    b.onclick = () => { b.blur(); apertar(nome); };
+    teclas[k] = b;
+    div.appendChild(b);
+  }
+  $("teclado").appendChild(div);
+});
+
+function novaRodada(){
+  rodada++;
+  const doModo = PALAVRAS.filter(w => (!modo || w.n.length===modo) && w !== alvo);
+  let vistas = ler("vistas",[]);
+  let opcoes = doModo.filter(w => !vistas.includes(w.n));
+  if(!opcoes.length){ opcoes = doModo; vistas = vistas.filter(n => !doModo.some(w => w.n===n)); }
+  alvo = opcoes[Math.floor(Math.random()*opcoes.length)];
+  guardar("vistas", [...vistas, alvo.n]);
+  const n = alvo.n.length;
+  letras = Array(n).fill(""); cursor = tentativa = 0; fim = ocupado = false;
+  $("grade").textContent = "";
+  casas = Array.from({length:6}, (_,l) => {
+    const linha = document.createElement("div");
+    linha.className = "linha";
+    const celulas = Array.from({length:n}, (_,c) => {
+      const d = document.createElement("div");
+      d.className = "casa";
+      d.onclick = () => { if(l===tentativa && !fim && !ocupado){ cursor=c; desenhar(); } };
+      linha.appendChild(d);
+      return d;
+    });
+    $("grade").appendChild(linha);
+    return celulas;
+  });
+  Object.values(teclas).forEach(b => b.classList.remove("certa","outra","fora"));
+  document.querySelectorAll("#tamanhos .btn").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.t)===modo));
+  $("aviso").textContent = `Descubra o termo de tecnologia com ${n} letras`;
+  if($("janela").open) $("janela").close();
+  desenhar();
+}
+
+function desenhar(){
+  casas[tentativa].forEach((d,i) => {
+    d.textContent = letras[i];
+    d.className = "casa" + (letras[i]?" cheia":"") + (i===cursor?" cursor":"");
+  });
+}
+
+function apertar(k){
+  if(fim || ocupado) return;
+  const n = letras.length;
+  if(k==="Enter") return enviar();
+  if(k==="Backspace"){
+    if(!letras[cursor] && cursor>0) cursor--;
+    letras[cursor] = ""; som("apagar");
+  }else if(k==="ArrowLeft"){ cursor = Math.max(0,cursor-1); }
+  else if(k==="ArrowRight"){ cursor = Math.min(n-1,cursor+1); }
+  else if(/^[A-Z]$/.test(k)){
+    letras[cursor] = k; som("tecla");
+    let prox = Math.min(n-1,cursor+1);
+    for(let p=1;p<n;p++){ const i=(cursor+p)%n; if(!letras[i]){ prox=i; break; } }
+    cursor = prox;
+  }else return;
+  desenhar();
+}
+
+function enviar(){
+  if(letras.some(l => !l)){
+    $("aviso").textContent = "Faltam letras";
+    som("erro");
+    const linha = casas[tentativa][0].parentNode;
+    linha.classList.remove("tremer"); void linha.offsetWidth; linha.classList.add("tremer");
+    return;
+  }
+  ocupado = true;
+  const palpite = letras.join(""), res = avaliar(palpite, alvo.n), l = tentativa, atual = rodada;
+  const conhecida = PALAVRAS.find(w => w.n===palpite);
+  res.forEach((estado,i) => setTimeout(() => {
+    if(atual!==rodada) return;
+    const d = casas[l][i];
+    d.className = "casa virar";
+    setTimeout(() => {
+      if(atual!==rodada) return;
+      d.classList.add(estado);
+      if(conhecida) d.textContent = conhecida.p[i];
+      d.setAttribute("aria-label", palpite[i]+": "+({certa:"lugar certo",outra:"outro lugar",fora:"não existe"})[estado]);
+      som(estado);
+    }, 210);
+  }, i*280));
+  setTimeout(() => { if(atual===rodada) concluir(palpite,res); }, palpite.length*280+300);
+}
+
+function concluir(palpite,res){
+  res.forEach((estado,i) => {
+    const b = teclas[palpite[i]];
+    const antigo = Object.keys(PESO).find(c => b.classList.contains(c));
+    if(!antigo || PESO[estado]>PESO[antigo]){
+      if(antigo) b.classList.remove(antigo);
+      b.classList.add(estado);
+    }
+  });
+  const venceu = palpite===alvo.n;
+  tentativa++; ocupado = false;
+  if(venceu || tentativa===6){
+    fim = true;
+    placar.jogos++;
+    if(venceu){
+      placar.vitorias++; placar.seq++; placar.dist[tentativa-1]++;
+      placar.melhor = Math.max(placar.melhor, placar.seq);
+    }else placar.seq = 0;
+    guardar("placar", placar);
+    som(venceu ? "vitoria" : "derrota");
+    const titulo = venceu ? "Acesso liberado!" : "Falha no sistema";
+    const texto = `${alvo.p}: ${alvo.dica}.`;
+    $("aviso").textContent = texto;
+    const atual = rodada;
+    setTimeout(() => { if(atual===rodada) abrirPlacar(titulo, texto); }, 1100);
+  }else{
+    letras = letras.map(() => ""); cursor = 0;
+    desenhar();
+  }
+}
+
+function abrirPlacar(titulo="Placar", texto=""){
+  if($("janela").open) return;
+  $("titulo").textContent = titulo;
+  $("texto").textContent = texto;
+  $("bJogar").textContent = fim ? "Próxima palavra" : "Trocar palavra";
+  const pct = placar.jogos ? Math.round(100*placar.vitorias/placar.jogos) : 0;
+  $("numeros").innerHTML = [[placar.jogos,"jogos"],[pct+"%","vitórias"],[placar.seq,"sequência"],[placar.melhor,"recorde"]]
+    .map(([v,r]) => `<div><strong>${v}</strong>${r}</div>`).join("");
+  const max = Math.max(1,...placar.dist);
+  $("distrib").innerHTML = placar.dist.map((q,i) =>
+    `<div class="dist"><span>${i+1}</span><span style="width:${Math.round(85*q/max)}%">${q}</span></div>`).join("");
+  $("janela").showModal();
+}
+
+/* navegadores só liberam áudio após um gesto do jogador */
+["pointerdown","keydown"].forEach(ev => document.addEventListener(ev, iniciarAudio, true));
+
+document.addEventListener("keydown", e => {
+  if(e.ctrlKey || e.metaKey || e.altKey || $("janela").open) return;
+  if((e.key==="Enter" || e.key===" ") && e.target.tagName==="BUTTON") return;
+  let k = e.key;
+  if(k.length===1) k = norm(k);
+  if(["Enter","Backspace","ArrowLeft","ArrowRight"].includes(k) || /^[A-Z]$/.test(k)){
+    e.preventDefault(); apertar(k);
+  }
+});
+
+function marcarAudio(){
+  $("bMusica").setAttribute("aria-pressed", musicaLigada);
+  $("bSons").setAttribute("aria-pressed", sonsLigados);
+}
+$("bMusica").onclick = e => {
+  e.currentTarget.blur();
+  musicaLigada = !musicaLigada; guardar("musica", musicaLigada); marcarAudio();
+  musicaLigada ? tocarMusica() : pararMusica();
+};
+$("bSons").onclick = e => {
+  e.currentTarget.blur();
+  sonsLigados = !sonsLigados; guardar("sons", sonsLigados); marcarAudio();
+};
+document.querySelectorAll("#tamanhos .btn").forEach(b => b.onclick = () => {
+  b.blur(); modo = Number(b.dataset.t); guardar("modo", modo); novaRodada();
+});
+$("bDica").onclick = () => { $("bDica").blur(); if(!fim) $("aviso").textContent = "Dica: " + alvo.dica; };
+$("bNovo").onclick = () => { $("bNovo").blur(); novaRodada(); };
+$("bPlacar").onclick = () => { $("bPlacar").blur(); abrirPlacar(); };
+$("bFechar").onclick = () => $("janela").close();
+$("bJogar").onclick = novaRodada;
+
+marcarAudio();
+novaRodada();
+</script>
+</body>
+</html>
